@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+if [ -x "$ROOT/node_modules/.bin/bun" ]; then
+  exec "$ROOT/node_modules/.bin/bun" "$ROOT/src/cli.ts" "$@"
+fi
+exec bun "$ROOT/src/cli.ts" "$@"
+
