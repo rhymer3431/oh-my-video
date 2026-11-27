@@ -1,5 +1,19 @@
 # Oh My Video
 
+## v0.5 — unified reconstruction workflow
+
+One command from an authorized YouTube URL, local video or existing analysis job to a mixed native-graphics/media FilmCraft project:
+
+```sh
+./omv reconstruct --video reference.mp4 --out out/project --quality high --auto-refine
+./omv status --job out/project
+./omv reconstruct --out out/project --resume
+```
+
+Use `--url` instead of `--video` for YouTube, `--job` to reuse existing analysis, `--plan-only` to stop at Effect Graph v2, and `--no-render` to save the project without exporting MP4. Source-derived sprite/plate extraction requires explicit `--extract-assets`. The graph chooses one supported base reconstruction route per shot, adds eligible native text, reuses non-overlapping tracks, and retains editable procedural recipes separately from the alpha media. It is a conservative approximation, not recovery of the original project or a full style-transfer system.
+
+See [unified reconstruction](docs/UNIFIED_RECONSTRUCTION.md) for the graph schema, workflow state, verified mixed-scene benchmark and remaining limitations. See [AGENTS.md](AGENTS.md) for the canonical Git remote and development/publishing rules.
+
 ## v0.4 — YouTube URL ingestion
 
 `omv analyze --url YOUTUBE_URL --out DIR` downloads an authorized single YouTube video locally, validates the media, and runs the existing rea-video analysis pipeline. The optional `--effects` flag also runs detailed motion/primitive analysis for the resulting shots. A URL passed to `--video` is accepted as an alias. See [YouTube input](docs/YOUTUBE_INPUT.md) for format limits, failure behavior and verified test results.

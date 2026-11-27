@@ -59,6 +59,18 @@ async function cli(args:string[],mode="ok"){
 }
 
 describe("YouTube URL acquisition and analysis",()=>{
+  test("URL goes directly to the unified effect graph without manual download or analysis steps",async()=>{
+    const out=join(temp,"url-reconstruction");
+    const r=await cli(["reconstruct","--url",url,"--out",out,"--quality","fast","--plan-only"]);
+    if(r.exit!==0)throw new Error(r.stderr+"\n"+r.stdout);
+    const result=JSON.parse(r.stdout),j=json(join(result.job,"job.json"));
+    expect(j.sourceOrigin.videoId).toBe(id);expect(result.status).toBe("planned");
+    expect(json(result.graph).schema).toBe("omv.effect-graph.v2");
+    const state=json(join(out,"workflow.json"));
+    expect(state.stages.input.status).toBe("complete");expect(state.stages.graph.status).toBe("complete");
+    const again=await cli(["reconstruct","--out",out,"--resume"],"network-fail");
+    expect(again.exit).toBe(0);expect(JSON.parse(again.stdout).graph).toBe(result.graph);
+  },60000);
   test("normalizes only single-video YouTube URL variants",()=>{
     for(const s of [url+"&list=PL123&t=8s","https://youtu.be/"+id+"?si=tracking","https://m.youtube.com/shorts/"+id,"https://youtube.com/live/"+id,"https://www.youtube-nocookie.com/embed/"+id]){
       expect(parseYoutubeUrl(s)).toEqual({videoId:id,url});

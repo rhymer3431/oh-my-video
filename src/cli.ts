@@ -13,8 +13,9 @@ import { retarget } from "./retarget";
 import { refine } from "./refine";
 import { analyzeAdvanced,layerProject,renderParticles,particleQA,renderMatte,layerQA } from "./advanced";
 import { YOUTUBE_DEFAULTS } from "./youtube";
+import { reconstruct,workflowStatus } from "./workflow";
 
-const HELP = `oh-my-video v0.4.0 | rea-video × OMP Agent Core
+const HELP = `oh-my-video v0.5.0 | rea-video × OMP Agent Core
 Usage: ./omv <command> [options]
 
   doctor
@@ -22,6 +23,12 @@ Usage: ./omv <command> [options]
           [--effects] [--vlm --allow-remote]
           [--max-height 1080 --max-duration 3600 --max-size-mb 2048] (YouTube only)
   import --analysis DIR --out DIR [--video PATH]
+  reconstruct --job DIR|--video PATH|--url YOUTUBE_URL --out DIR
+              [--quality fast|high --profile fast|full --workers 2 --max-shots N]
+              [--extract-assets --fps N --font NAME --bridge PATH --editor filmcraft]
+              [--plan-only|--no-render] [--auto-refine]
+              [--max-height 1080 --max-duration 3600 --max-size-mb 2048]
+  reconstruct --out DIR --resume
   status --job DIR
   inspect --job DIR [--level global|timeline|shot|evidence] [--shot shot_001]
   schedule --job DIR [--max-shots 8]
@@ -51,7 +58,7 @@ Usage: ./omv <command> [options]
   memory-index --job DIR --store PATH
   memory-search --store PATH --query TEXT [--limit 10]
 
-All output directories must be new; existing source files/rea-video analyses are never overwritten.
+All output directories must be new except reconstruct --resume; source videos/analyses are never overwritten.
 Default analysis is offline/fast. Remote VLM or model review requires explicit --allow-remote.
 YouTube URL acquisition requires network and yt-dlp in OMV_PYTHON. Only single authorized VODs.
 The download limits are video height in pixels, duration in seconds, and media size in MiB.
@@ -105,6 +112,25 @@ async function main(){
   const [command,...args]=process.argv.slice(2);
   if(!command||["-h","--help","help"].includes(command)){console.log(HELP);return;}
   if(command==="doctor"){parse(args,{});await doctor();return;}
+  if(command==="reconstruct"){
+    const v=parse(args,{...strings("job","video","url","out","quality","profile","workers","max-shots","fps","font","bridge","editor","max-height","max-duration","max-size-mb"),...bools("extract-assets","plan-only","no-render","auto-refine","resume")});
+    const out=required(v,"out");
+    if(v.resume){
+      if(Object.keys(v).some(k=>!["resume","out"].includes(k)))throw new Error("--resume uses saved options; pass only --out");
+      emit(await reconstruct(out,undefined,true));return;
+    }
+    if([v.job,v.video,v.url].filter(x=>x!==undefined).length!==1||[v.job,v.video,v.url].some(x=>x!==undefined&&!x.trim()))throw new Error("Choose exactly one nonempty --job, --video or --url");
+    const url=v.url||(typeof v.video==="string"&&/^https?:\/\//i.test(v.video.trim())?v.video:undefined);
+    if(!url&&["max-height","max-duration","max-size-mb"].some(k=>v[k]!==undefined))throw new Error("Download limits are for YouTube URLs only");
+    if(v["plan-only"]&&v["no-render"])throw new Error("Choose --plan-only or --no-render");
+    choice(v,"editor","filmcraft",["filmcraft"] as const);
+    const r=await reconstruct(out,{job:v.job,video:url?undefined:v.video,url,download:url?{maxHeight:num(v,"max-height",YOUTUBE_DEFAULTS.maxHeight,144,2160,true),
+      maxDuration:num(v,"max-duration",YOUTUBE_DEFAULTS.maxDuration,1,14400,true),maxSizeMb:num(v,"max-size-mb",YOUTUBE_DEFAULTS.maxSizeMb,1,16384,true)}:undefined,
+      profile:profile(v),quality:choice(v,"quality","high",["fast","high"] as const),workers:num(v,"workers",2,1,8,true),maxShots:num(v,"max-shots",10000,0,10000,true),
+      fps:v.fps?num(v,"fps",30,1,60,true):undefined,font:v.font,bridge:v.bridge,extractAssets:!!v["extract-assets"],planOnly:!!v["plan-only"],
+      render:!v["plan-only"]&&!v["no-render"],autoRefine:!!v["auto-refine"]});
+    emit(r);return;
+  }
   if(command==="analyze"||command==="import"){
     const v=parse(args,{...strings("video","url","out","analysis","profile","workers","max-height","max-duration","max-size-mb"),...bools("vlm","allow-remote","effects")});
     if(command==="analyze"&&v.analysis)throw new Error("Use import for existing analysis");
@@ -133,7 +159,7 @@ async function main(){
     emit(built);return;
   }
   if(command==="status"){
-    const v=parse(args,strings("job"));emit(status(job(v)));return;
+    const v=parse(args,strings("job")),root=job(v);emit(existsSync(join(root,"workflow.json"))?workflowStatus(root):status(root));return;
   }
   if(command==="inspect"){
     const v=parse(args,strings("job","shot","level"));
